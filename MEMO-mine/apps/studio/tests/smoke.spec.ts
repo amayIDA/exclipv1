@@ -1,0 +1,28 @@
+import {test,expect} from '@playwright/test';
+test('synthetic clip plays, seeks, exports, reopens and diagnoses',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',m=>{if(m.type()==='error'&&m.text().includes('THREE'))errors.push(m.text());});
+ await page.goto('/');await page.getByRole('button',{name:'Explore synthetic 3D demo'}).click();
+ await expect(page.locator('canvas')).toBeVisible();await expect(page.getByText(/FPS ·/)).toBeVisible();
+ await page.getByRole('button',{name:'▶',exact:true}).click();await page.waitForTimeout(650);
+ await expect(page.getByRole('button',{name:'Ⅱ',exact:true})).toBeVisible();await page.getByRole('button',{name:'Ⅱ',exact:true}).click();
+ await page.getByLabel('Seek',{exact:true}).fill('2.5');await expect(page.getByText('2.5 / 5.0s')).toBeVisible();
+ await expect.poll(()=>page.locator('audio').evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeCloseTo(2.5,1);
+ const moved=await page.locator('canvas').screenshot();
+ await page.getByLabel('Seek',{exact:true}).fill('0');await page.waitForTimeout(200);
+ const initial=await page.locator('canvas').screenshot();expect(moved.equals(initial)).toBeFalsy();
+ await page.getByLabel('Seek',{exact:true}).fill('2.5');
+ await page.screenshot({path:'../../benchmarks/browser-player.png'});
+ console.log('Browser stats:',await page.getByText(/FPS ·/).textContent());
+ await page.getByRole('button',{name:'Export',exact:true}).click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Encode & download'}).click();const d=await downloaded;const path=await d.path();
+ await expect(page.getByText(/Actual encoded size/)).toBeVisible();
+ await page.locator('input[accept*=".exclip"]').setInputFiles({name:'test.exclip',mimeType:'application/zip',buffer:await (await import('node:fs/promises')).readFile(path!)});
+ await expect(page.locator('canvas')).toBeVisible();await expect(page.getByText(/Synthetic authored Gaussian/)).toBeVisible();
+ await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('button',{name:'Explore synthetic 3D demo'}).click();
+ await expect(page.getByRole('button',{name:'Player',exact:true})).toHaveClass('selected');
+ await page.getByRole('button',{name:'Inspector',exact:true}).click();await page.getByRole('button',{name:'Render six-view diagnostics'}).click();
+ await expect(page.locator('.views article')).toHaveCount(6);await expect(page.locator('.views img').first()).toBeVisible();
+ await page.screenshot({path:'../../benchmarks/browser-inspector.png'});
+ expect(errors).toEqual([]);
+});

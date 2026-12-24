@@ -1,0 +1,6 @@
+[submodule "vggt"]
+	path = Exclip/MoVieS/extensions/vggt
+	url = https://github.com/facebookresearch/vggt.git
+[submodule "sam2"]
+	path = MEMO-test/.sam2-src
+	url = https://github.com/facebookresearch/sam2.git

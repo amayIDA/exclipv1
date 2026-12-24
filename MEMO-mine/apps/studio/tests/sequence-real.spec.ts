@@ -1,0 +1,25 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs/promises';
+test('completed real video sequence seeks on server and reopens locally',async({page,request})=>{
+ const jobs=await(await request.get('/api/jobs')).json();
+ const j=jobs.find((j:any)=>j.status==='complete'&&j.sequence?.frame_count>1&&!j.sequence?.gaussians_per_frame);
+ test.skip(!j,'Complete an all-frame SHARP reconstruction first');
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('/');await page.locator('.recent button').filter({hasText:j.name}).first().click();
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame','0');
+ const initial=await page.locator('canvas').screenshot();
+ const scene=await(await request.get(`/api/jobs/${j.id}/files/scene.json`)).json();
+ const last=scene.frames.length-1;
+ await page.getByLabel('Seek',{exact:true}).fill(String(scene.frames[last].timestamp));
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame',String(last));
+ const end=await page.locator('canvas').screenshot();expect(initial.equals(end)).toBeFalsy();
+ await page.screenshot({path:'../../benchmarks/browser-gaussian-video.png'});
+ await page.locator('input[accept*=".exclip"]').setInputFiles(`../../data/${j.id}/clip.exclip`);
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame','0',{timeout:30000});
+ await page.getByLabel('Seek',{exact:true}).fill(String(scene.frames[last].timestamp));
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame',String(last));
+ await page.getByLabel('Seek',{exact:true}).fill('1');
+ await page.getByRole('button',{name:'▶',exact:true}).click();
+ await expect.poll(()=>page.locator('audio').evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(1.2);
+ expect(errors).toEqual([]);
+});

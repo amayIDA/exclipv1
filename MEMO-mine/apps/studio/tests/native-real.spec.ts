@@ -1,0 +1,20 @@
+import {test,expect} from '@playwright/test';
+test('full SHARP clip streams and reads a multi-GB archive without loading all frames',async({page,request})=>{
+ const jobs=await(await request.get('/api/jobs')).json();
+ const j=jobs.find((j:any)=>j.status==='complete'&&j.sequence?.gaussians_per_frame>1000000);
+ test.skip(!j,'Build a full-quality native clip first');
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ const scene=await(await request.get(`/api/jobs/${j.id}/files/scene.json`)).json(),last=scene.native.frames.length-1;
+ await page.goto('/?job='+j.id);
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame','0',{timeout:20000});
+ await page.getByLabel('Seek',{exact:true}).fill(String(scene.native.frames[last].timestamp));
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame',String(last),{timeout:20000});
+ await page.screenshot({path:'../../benchmarks/native-video-browser.png'});
+ await page.locator('input[accept*=".exclip"]').setInputFiles(`../../data/${j.id}/clip-native.exclip`);
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame','0',{timeout:20000});
+ await page.getByLabel('Seek',{exact:true}).fill(String(scene.native.frames[last].timestamp));
+ await expect(page.locator('canvas')).toHaveAttribute('data-frame',String(last),{timeout:20000});
+ await page.getByLabel('Seek',{exact:true}).fill('1');await page.getByRole('button',{name:'▶',exact:true}).click();
+ await expect.poll(()=>page.locator('audio').evaluate((a:HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(1.3);
+ expect(errors).toEqual([]);
+});
